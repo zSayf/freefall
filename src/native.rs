@@ -193,6 +193,9 @@ async fn drain(worker: &mut Worker, trace: &Trace) -> Result<()> {
 }
 
 pub async fn run(opts: &Options, mut backend: Backend, trace: Trace) -> Result<()> {
+    if opts.engine() == crate::options::Engine::Codex {
+        return crate::codex_operator::run(opts, backend, trace, None, None, CancellationToken::new()).await;
+    }
     let limit = opts.limit().context("Missing session timeout")?;
     let capture_deadline = tokio::time::Instant::now() + limit;
     if opts.mode != Mode::Sandbox {
@@ -299,6 +302,9 @@ pub async fn run_controlled(
     observer: mpsc::UnboundedSender<SessionEvent>,
     cancel: CancellationToken,
 ) -> Result<()> {
+    if opts.engine() == crate::options::Engine::Codex {
+        return crate::codex_operator::run(opts, backend, trace, Some(control), Some(observer), cancel).await;
+    }
     let _ = observer.send(SessionEvent::State(ConnectionState::Connecting));
     let limit = opts.limit();
     let deadline = limit.map(|d| tokio::time::Instant::now() + d);

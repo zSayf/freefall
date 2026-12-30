@@ -463,7 +463,36 @@ pub struct Incoming {
     freshness: Arc<Freshness>,
 }
 
+pub(crate) struct CommandOrigin {
+    received: Instant,
+    actions: ActionState,
+    ingress: Option<u64>,
+    revision: u64,
+}
+
 impl Incoming {
+    pub(crate) fn origin(&self) -> CommandOrigin {
+        CommandOrigin {
+            received: Instant::now(),
+            actions: *self.actions.borrow(),
+            ingress: self.freshness.fresh_epoch(),
+            revision: self.freshness.capture.banner_revision(),
+        }
+    }
+
+    pub(crate) async fn send_from(&self, packet: Value, origin: CommandOrigin) -> Result<bool> {
+        if origin.ingress.is_none()
+            || origin.ingress != self.freshness.fresh_epoch()
+            || origin.revision != self.freshness.capture.banner_revision()
+        {
+            return Ok(false);
+        }
+        self.send.send(StampedPacket {
+            packet, received: origin.received, actions: origin.actions, ingress: origin.ingress,
+        }).await.context("Session closed")?;
+        Ok(true)
+    }
+
     pub async fn send(&self, packet: Value) -> Result<()> {
         let received = Instant::now();
         let actions = *self.actions.borrow();
@@ -1118,7 +1147,10 @@ impl Session<'_> {
                         "session.created" => {
                             self.ready.send_replace(true);
                             self.notify(SessionEvent::State(ConnectionState::Connected));
-                            self.notify(SessionEvent::Log("Connected to Skydive".into()));
+                            self.notify(SessionEvent::Log(match self.opts.engine() {
+                                crate::options::Engine::Skydive => "Connected to Skydive".into(),
+                                crate::options::Engine::Codex => format!("Connected to Codex · {}", self.opts.operator_model()),
+                            }));
                             continue;
                         }
                         "session.closed" => {

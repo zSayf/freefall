@@ -14,7 +14,7 @@ use tempfile::NamedTempFile;
 use crate::{
     actions::Actions,
     audio_devices::validate_device_name,
-    options::{BarTheme, IosView, Monitors, PortalInputMode, WakeConfig},
+    options::{BarTheme, Engine, IosView, Monitors, PortalInputMode, WakeConfig},
 };
 
 pub const CONFIG_TOML_NAME: &str = "config.toml";
@@ -239,6 +239,10 @@ impl WakeWordSetting {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConfigFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<Engine>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator_model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar_theme: Option<BarTheme>,
     #[serde(skip_serializing_if = "Option::is_none")]

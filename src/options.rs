@@ -65,6 +65,8 @@ impl WakeConfig {
     }
 
     pub fn validate(&self) -> Result<()> {
+        ensure!(!(self.update && self.engine() == Engine::Codex),
+            "The upstream updater does not distribute this fork; download builds from the fork instead");
         ensure!(
             self.threshold.is_finite() && (0.05..=0.95).contains(&self.threshold),
             "Use a wake-word threshold between 0.05 and 0.95"
@@ -216,6 +218,14 @@ pub enum Transport {
     Chrome,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    #[default]
+    Skydive,
+    Codex,
+}
+
 /// Where Skydive's drawings and replies appear when controlling an iPhone.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
@@ -255,6 +265,12 @@ pub enum BarTheme {
     about = "A Linux, Windows, and Android WebRTC client for Skydive"
 )]
 pub struct Options {
+    /// Screen operator: Skydive WebRTC or a ChatGPT/Codex vision model.
+    #[arg(long, value_enum)]
+    engine: Option<Engine>,
+    /// Exact Codex model ID available to the signed-in ChatGPT account.
+    #[arg(long)]
+    operator_model: Option<String>,
     /// Check local tools, display session, and account access without starting a session.
     #[arg(long, visible_alias = "doctor")]
     pub probe: bool,
@@ -550,6 +566,9 @@ impl Options {
     }
 
     pub fn planner_enabled(&self) -> bool {
+        if self.engine() == Engine::Codex {
+            return false;
+        }
         let enabled = self.planner
             || self
                 .loaded_config
@@ -623,6 +642,9 @@ impl Options {
     }
 
     pub fn mic(&self) -> bool {
+        if self.engine() == Engine::Codex {
+            return false;
+        }
         if let Some(enabled) = self.session_mic {
             return enabled;
         }
@@ -673,6 +695,9 @@ impl Options {
     }
 
     pub fn system_audio(&self) -> bool {
+        if self.engine() == Engine::Codex {
+            return false;
+        }
         if let Some(enabled) = self.session_system_audio {
             return enabled;
         }
@@ -699,6 +724,9 @@ impl Options {
     }
 
     pub fn play_audio(&self) -> bool {
+        if self.engine() == Engine::Codex {
+            return false;
+        }
         if self.play_audio {
             true
         } else {
@@ -894,6 +922,10 @@ impl Options {
     }
 
     pub fn auto_update(&self) -> bool {
+        // The upstream updater would replace this fork with a Skydive-only binary.
+        if self.engine() == Engine::Codex {
+            return false;
+        }
         if self.no_auto_update || crate::update::env_disables_auto_update() {
             false
         } else {
@@ -1093,6 +1125,23 @@ impl Options {
     }
 
     pub fn validate(&self) -> Result<()> {
+        if self.engine() == Engine::Codex {
+            ensure!(self.transport() == Transport::Rust && !self.ui,
+                "The Codex operator uses the native bar or --interactive, not --ui/Chrome");
+            ensure!(!self.mic && !self.system_audio && !self.play_audio
+                && self.audio_input.is_none() && self.audio_output.is_none(),
+                "The Codex operator accepts text and screenshots; use --speak-labels for local speech");
+            ensure!(!self.wake_word_enabled() && !self.planner && !self.planner_prepare,
+                "Wake word and the Skydive planner are unavailable with --engine codex");
+            ensure!(!self.task_memory_enabled(),
+                "Skydive task memory is unavailable with --engine codex; use --no-task-memory");
+            ensure!(self.mode.is_desktop() || self.mode == Mode::Sandbox,
+                "The Codex operator currently supports desktop and sandbox sessions");
+            let model = self.operator_model();
+            ensure!(!model.is_empty() && model.len() <= 128
+                && model.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c)),
+                "Use an exact Codex model ID containing letters, numbers, dots, dashes or underscores");
+        }
         ensure!(
             !self.mode.is_remote() || !(self.task_memory || self.reset_task_memory),
             "Task memory is available for desktop and sandbox sessions only"
@@ -1222,6 +1271,16 @@ impl Options {
         } else {
             Transport::Rust
         })
+    }
+
+    pub fn engine(&self) -> Engine {
+        self.engine.or(self.loaded_config.engine).unwrap_or_default()
+    }
+
+    pub fn operator_model(&self) -> &str {
+        self.operator_model.as_deref()
+            .or(self.loaded_config.operator_model.as_deref())
+            .unwrap_or("gpt-6.3-astra")
     }
 
     pub fn limit(&self) -> Option<Duration> {

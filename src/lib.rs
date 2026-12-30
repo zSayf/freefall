@@ -16,6 +16,7 @@ pub mod bar;
 mod brand;
 pub mod browser;
 pub mod config;
+mod codex_operator;
 mod cursor;
 pub mod demo;
 mod fonts;

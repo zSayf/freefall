@@ -838,6 +838,8 @@ pub enum SaveStatus {
 /// Always reflects persistent config file values / built-in defaults, never one-shot CLI flags.
 #[derive(Clone, Debug)]
 pub struct SettingsEditor {
+    pub engine: crate::options::Engine,
+    pub operator_model: String,
     pub path: Option<PathBuf>,
     pub loaded_from: Option<PathBuf>,
     base_config: ConfigFile,
@@ -911,6 +913,8 @@ impl SettingsEditor {
         Self {
             path,
             tab,
+            engine: cfg.engine.unwrap_or_default(),
+            operator_model: cfg.operator_model.clone().unwrap_or_else(|| "gpt-6.3-astra".into()),
             loaded_from: source,
             base_config: cfg.clone(),
             bar_theme: cfg.bar_theme.unwrap_or_default(),
@@ -1062,6 +1066,8 @@ impl SettingsEditor {
             (!trimmed.is_empty()).then(|| trimmed.to_owned())
         };
         let cfg = ConfigFile {
+            engine: merge_setting(base.engine, self.engine, crate::options::Engine::default()),
+            operator_model: merge_setting(base.operator_model.clone(), self.operator_model.trim().to_owned(), "gpt-6.3-astra".into()),
             bar_theme: merge_setting(base.bar_theme, self.bar_theme, BarTheme::default()),
             bar_corner_radius: base.bar_corner_radius,
             windows_show_hotkey: self.windows_show_hotkey.clone(),
@@ -7438,6 +7444,24 @@ impl BarApp {
         let s = &mut self.state.settings;
 
         // Theme + Reasoning effort
+        ui.horizontal_wrapped(|ui| {
+            row_label(ui, p, "Operator");
+            ui.add_enabled_ui(webos_idle, |ui| {
+                for (engine, label) in [(crate::options::Engine::Skydive, "Skydive"), (crate::options::Engine::Codex, "ChatGPT / Codex")] {
+                    if ui.selectable_value(&mut s.engine, engine, label).changed() { *save_immediate = true; }
+                }
+            });
+        });
+        if s.engine == crate::options::Engine::Codex {
+            ui.horizontal_wrapped(|ui| {
+                row_label(ui, p, "Model");
+                if ui.add_enabled(webos_idle, egui::TextEdit::singleline(&mut s.operator_model).hint_text("Codex model ID").char_limit(128)).changed() {
+                    *mark_debounced = true;
+                }
+            });
+            ui.label("Uses your ChatGPT account. Text and screenshots; Speak labels provides local speech. Disconnect before changing the operator or model.");
+        }
+
         let draw_reasoning = |ui: &mut egui::Ui,
                               effort_value: &mut String,
                               save_immediate: &mut bool,
