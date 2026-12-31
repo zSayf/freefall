@@ -37,15 +37,14 @@ import io.github.colonelpanic8.freefall.service.FreefallService
 import io.github.colonelpanic8.freefall.service.NotificationSnapshot
 import io.github.colonelpanic8.freefall.service.ServiceCoverage
 import io.github.colonelpanic8.freefall.skydive.AndroidSkydiveSession
+import io.github.colonelpanic8.freefall.skydive.CodexOperator
 import io.github.colonelpanic8.freefall.skydive.PhoneActionStep
 import io.github.colonelpanic8.freefall.skydive.ScreenRoute
-import io.github.colonelpanic8.freefall.skydive.ScreenWebRtcFactory
 import io.github.colonelpanic8.freefall.skydive.SessionOutcome
 import io.github.colonelpanic8.freefall.skydive.SessionPhase
 import io.github.colonelpanic8.freefall.skydive.SessionResult
 import io.github.colonelpanic8.freefall.skydive.SkydiveAgent
 import io.github.colonelpanic8.freefall.skydive.SkydiveFailure
-import io.github.colonelpanic8.freefall.skydive.SkydiveSignaling
 import io.github.colonelpanic8.freefall.skydive.StartupBudget
 import io.github.colonelpanic8.freefall.skydive.VirtualPreviewFrame
 import io.github.colonelpanic8.freefall.skydive.overlay.overlayPermissionGranted
@@ -166,7 +165,6 @@ class FreefallController(
     val accountStore: ChatGptAccountStore,
     val tvStore: LgTvStore,
     val shizukuHost: ShizukuControlHost?,
-    private val webRtcFactory: ScreenWebRtcFactory,
     val backgroundSince: StateFlow<Long?>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -867,18 +865,12 @@ class FreefallController(
                     }
                 }
             }
-        val signaling =
-            SkydiveSignaling(
+        val operator =
+            CodexOperator(
                 access = SubscriptionAccess(accountStore),
+                model = current.operatorModel,
                 effort = current.effort,
-                replies =
-                    when {
-                        profile.watch != null -> SkydiveSignaling.Replies.WATCH
-                        !profile.detached && overlayPermissionGranted(app) -> SkydiveSignaling.Replies.OVERLAY
-                        else -> SkydiveSignaling.Replies.IN_APP
-                    },
-                virtualDisplay = virtual,
-                ttsReplies = profile.watch?.spoken ?: (profile.forceTts || current.ttsMode != TtsMode.OFF),
+                instructions = current.customInstructions,
                 notificationsSummary = {
                     if (virtual && owns(attempt) && lockedOperationAllowed() && settings.current.shareNotificationSummary &&
                         FreefallNotificationListener.isPermissionGranted(app)
@@ -888,19 +880,14 @@ class FreefallController(
                         null
                     }
                 },
-                customInstructions = current.customInstructions,
-                television = tv != null,
-                tvToasts = current.tvToasts,
             )
         return AndroidSkydiveSession(
             context = app,
-            factory = webRtcFactory,
-            signaler = signaling,
+            operator = operator,
             routes = routes,
             settings = settings,
             backgroundSince = backgroundSince,
             forceTts = profile.forceTts,
-            headset = profile.headset,
             watch = profile.watch?.microphone,
             budget = budget,
             microphone = { microphoneProblem(attempt) },
@@ -933,6 +920,7 @@ class FreefallController(
             onSpeakingChanged = { speaking ->
                 if (owns(attempt)) mutableSession.value = mutableSession.value.copy(speaking = speaking)
             },
+            onVoiceText = { text -> if (owns(attempt)) attempt.agent?.sendFollowUp(text) },
             onReply = { reply ->
                 if (owns(attempt)) {
                     mutableSession.value = mutableSession.value.copy(latestReply = reply, repliedAt = System.currentTimeMillis())

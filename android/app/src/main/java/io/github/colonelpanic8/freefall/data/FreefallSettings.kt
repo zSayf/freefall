@@ -33,6 +33,7 @@ enum class TtsMode {
 }
 
 data class SettingsSnapshot(
+    val operatorModel: String = "gpt-6.3-astra",
     val liveMic: Boolean = true,
     val effort: String = "low",
     val customInstructions: String = "",
@@ -41,7 +42,7 @@ data class SettingsSnapshot(
     val assistantHandsFree: Boolean = true,
     val allowLockedAssistant: Boolean = false,
     val shareNotificationSummary: Boolean = false,
-    val ttsMode: TtsMode = TtsMode.LOCKED,
+    val ttsMode: TtsMode = TtsMode.ALWAYS,
     val assistantRetriggerInterrupt: Boolean = true,
     val portalPort: Int = 8080,
     val hasPortalToken: Boolean = false,
@@ -66,6 +67,13 @@ class FreefallSettings(
     val state: StateFlow<SettingsSnapshot> = mutable.asStateFlow()
 
     val current: SettingsSnapshot get() = mutable.value
+
+    fun setOperatorModel(model: String) {
+        val clean = model.trim()
+        if (!MODEL_ID.matches(clean)) return
+        prefs.edit { putString(KEY_OPERATOR_MODEL, clean) }
+        mutable.value = mutable.value.copy(operatorModel = clean)
+    }
 
     fun setLiveMic(enabled: Boolean) {
         prefs.edit { putBoolean(KEY_LIVE_MIC, enabled) }
@@ -219,9 +227,10 @@ class FreefallSettings(
             runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name).orEmpty()) }
                 .getOrDefault(ThemeMode.SYSTEM)
         val tts =
-            runCatching { TtsMode.valueOf(prefs.getString(KEY_TTS_MODE, TtsMode.LOCKED.name).orEmpty()) }
-                .getOrDefault(TtsMode.LOCKED)
+            runCatching { TtsMode.valueOf(prefs.getString(KEY_TTS_MODE, TtsMode.ALWAYS.name).orEmpty()) }
+                .getOrDefault(TtsMode.ALWAYS)
         return SettingsSnapshot(
+            operatorModel = prefs.getString(KEY_OPERATOR_MODEL, null)?.takeIf(MODEL_ID::matches) ?: "gpt-6.3-astra",
             liveMic = prefs.getBoolean(KEY_LIVE_MIC, true),
             effort = effort,
             customInstructions = prefs.getString(KEY_CUSTOM_INSTRUCTIONS, null).orEmpty().trim(),
@@ -246,7 +255,10 @@ class FreefallSettings(
     }
 
     companion object {
-        val EFFORTS = listOf("none", "xlow", "low", "medium", "high", "xhigh")
+        val MODELS = listOf("gpt-6.3-astra" to "Astra", "gpt-6-luna" to "Luna", "gpt-6.1-terra" to "Terra")
+        internal val MODEL_ID = Regex("[A-Za-z0-9._-]{1,128}")
+        private const val KEY_OPERATOR_MODEL = "operator_model"
+        val EFFORTS = listOf("none", "low", "medium", "high", "xhigh")
         private const val FILE = "freefall.settings"
         private const val KEY_LIVE_MIC = "live_mic"
         private const val KEY_EFFORT = "effort"

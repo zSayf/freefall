@@ -19,3 +19,8 @@ result-*
 /android/local.properties
 /android/*.jks
 /android/*.keystore
+
+# Local phone verification and artifacts
+/evidence/
+/artifacts/
+*.apk

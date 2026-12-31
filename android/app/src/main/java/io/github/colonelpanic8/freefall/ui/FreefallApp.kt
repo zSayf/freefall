@@ -125,6 +125,7 @@ internal fun FreefallApp(
     onSavePortal: (Int, String) -> Unit,
     onLiveMicChange: (Boolean) -> Unit,
     onEffortChange: (String) -> Unit,
+    onOperatorModelChange: (String) -> Unit,
     onCustomInstructionsChange: (String) -> Unit,
     onPreferredRouteChange: (String) -> Unit,
     onVirtualDisplayChange: (Boolean) -> Unit,
@@ -390,6 +391,7 @@ internal fun FreefallApp(
                 onCloseSettings()
             },
             onEffortChange = onEffortChange,
+            onOperatorModelChange = onOperatorModelChange,
             onCustomInstructionsChange = onCustomInstructionsChange,
             onPreferredRouteChange = onPreferredRouteChange,
             onVirtualDisplayChange = onVirtualDisplayChange,
@@ -683,7 +685,7 @@ private fun ReadyAndSetupContent(
             ) {
                 FreefallMark(size = 22.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Skydive overlay", style = MaterialTheme.typography.titleMedium)
+                    Text("Screen overlay", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (canDrawOverlay) {
                             if (settings.floatingPill) "Drawings, tap ripples, and HUD pill" else "Drawings and tap ripples"
@@ -773,7 +775,7 @@ private fun SignInCard(
             when (signInState) {
                 SignInState.Idle -> {
                     Text(
-                        "Freefall connects directly to OpenAI Skydive using your ChatGPT subscription.",
+                        "Freefall uses your ChatGPT subscription with the model selected in Settings.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
@@ -905,7 +907,7 @@ private fun ActiveSessionContent(
                 text =
                     when {
                         session.phase == SessionPhase.CONNECTING -> {
-                            session.statusLine.ifBlank { "Connecting to OpenAI Skydive…" }
+                            session.statusLine.ifBlank { "Connecting to ChatGPT…" }
                         }
 
                         session.micIssue != null -> {
@@ -932,12 +934,12 @@ private fun ActiveSessionContent(
 
                         session.detached -> {
                             session.statusLine.ifBlank {
-                                "Skydive is operating an offscreen virtual display with your apps. You can stay here or switch apps."
+                                "ChatGPT is operating an offscreen virtual display with your apps. You can stay here or switch apps."
                             }
                         }
 
                         else -> {
-                            "Skydive can't see your screen or hear you while Freefall is open. Tap Resume or send a follow-up to return to your app."
+                            "Screen control and voice are paused while Freefall is open. Tap Resume or send a follow-up to return to your app."
                         }
                     },
                 style = MaterialTheme.typography.bodyMedium,

@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
@@ -18,7 +19,7 @@ import java.nio.file.Path
 /** Looks up real loopback connections in this machine's socket table. */
 class PortalClientTest {
     private val server = MockWebServer()
-    private val ownUid = Files.getAttribute(Path.of("/proc/self"), "unix:uid") as Int
+    private val ownUid by lazy { Files.getAttribute(Path.of("/proc/self"), "unix:uid") as Int }
 
     @Before
     fun start() = server.start(InetAddress.getByName("127.0.0.1"), 0)
@@ -28,6 +29,7 @@ class PortalClientTest {
 
     @Test
     fun `the token goes to Portal`() {
+        assumeTrue("Requires Linux socket tables", File("/proc/self").exists())
         server.enqueue(MockResponse(body = "{}"))
 
         assertNull(runBlocking { client(portalUid = ownUid).problem() })
@@ -36,6 +38,7 @@ class PortalClientTest {
 
     @Test
     fun `another app on the port receives nothing`() {
+        assumeTrue("Requires Linux socket tables", File("/proc/self").exists())
         val client = client(portalUid = ownUid + 1)
 
         assertTrue(runBlocking { client.problem() }.orEmpty().startsWith("Another app is using port"))
@@ -49,8 +52,8 @@ class PortalClientTest {
     @Test
     fun `nothing is sent when the listener cannot be identified`() {
         assertEquals(PortalIdentity.NOT_INSTALLED, runBlocking { client(portalUid = null).problem() })
-        assertEquals(PortalIdentity.SHIZUKU_REQUIRED, runBlocking { client(ownUid) { null }.problem() })
-        assertEquals(PortalIdentity.UNCONFIRMED, runBlocking { client(ownUid) { "" }.problem() })
+        assertEquals(PortalIdentity.SHIZUKU_REQUIRED, runBlocking { client(10_001) { null }.problem() })
+        assertEquals(PortalIdentity.UNCONFIRMED, runBlocking { client(10_001) { "" }.problem() })
         assertEquals(0, server.requestCount)
     }
 

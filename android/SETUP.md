@@ -1,4 +1,18 @@
-# Set up Freefall on Android
+# Set up Freefall Codex on Android
+
+This is an Android-only fork using ChatGPT sign-in and the model chosen in
+Settings (Astra, Luna, Terra, or an exact Codex model ID). It does not require
+Skydive access. Start with the [fork's instructions](../README.md).
+
+The development app is **Freefall Codex**, installed alongside the original
+with separate sign-in and permissions. Voice uses Android speech recognition
+and text-to-speech, rather than Skydive's realtime audio/video connection.
+The installed speech provider may use its network service. Bluetooth and watch
+audio have not been verified with the new engine.
+
+The detailed checklist below is retained as an upstream reference for screen
+control, Shizuku, overlays and Android permissions. Its Skydive connection,
+model and release-download instructions apply to the original app.
 
 Use this checklist for a new phone, an upgrade, or recovery after a reboot. It
 covers **voice assistant mode** in Freefall 0.12.3 and later. For on-device

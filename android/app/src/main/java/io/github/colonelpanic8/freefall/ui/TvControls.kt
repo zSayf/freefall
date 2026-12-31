@@ -88,7 +88,7 @@ internal fun TvSettings(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tvs.isEmpty()) {
                 Text(
-                    "Control an LG webOS TV on your network from this phone. Skydive sees the TV’s picture while a session is running.",
+                    "Control an LG webOS TV on your network from this phone. ChatGPT sees the TV’s picture while a session is running.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )

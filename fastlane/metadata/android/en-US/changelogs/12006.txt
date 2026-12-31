@@ -1,4 +1,0 @@
-* Fixed: Hold the Bluetooth headset button and choose Freefall → Always. Android saves this separately from the Power gesture.
-* Fixed: Optional Nearby devices access on Android 17 and later helps Freefall select the headset mic.
-* Fixed: Virtual sessions start on a searchable Apps grid even when a locked Pixel only shows wallpaper. Home returns to Apps.
-* Fixed: Assistant controls stay clear of the taskbar on unfolded phones.

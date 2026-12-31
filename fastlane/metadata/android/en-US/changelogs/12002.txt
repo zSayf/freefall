@@ -1,3 +1,0 @@
-* Added: Enabled `--list-displays` on Windows to list active monitors for `--monitors`.
-* Changed: Single-monitor Windows native WebRTC capture now emits raw RGB frames directly without an unnecessary JPEG encode/decode round-trip, and reconciles monitor geometry on display changes so capture and pointer alignment stay in sync.
-* ...see CHANGELOG.md for the rest.

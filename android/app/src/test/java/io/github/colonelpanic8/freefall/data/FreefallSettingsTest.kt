@@ -11,6 +11,16 @@ class FreefallSettingsTest {
     private val context = FakeContext()
 
     @Test
+    fun `model choice persists and rejects invalid identifiers`() {
+        val settings = FreefallSettings(context)
+        assertEquals("gpt-6.3-astra", settings.current.operatorModel)
+        settings.setOperatorModel("gpt-6-luna")
+        assertEquals("gpt-6-luna", FreefallSettings(context).current.operatorModel)
+        settings.setOperatorModel("https://untrusted.example/model")
+        assertEquals("gpt-6-luna", settings.current.operatorModel)
+    }
+
+    @Test
     fun `custom instructions survive a restart with outer whitespace trimmed`() {
         val settings = FreefallSettings(context)
         assertEquals("", settings.current.customInstructions)

@@ -23,7 +23,6 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.VideoFrame
-import java.io.Closeable
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -96,22 +95,22 @@ internal class IceGathering {
 
 internal class SkydivePeer(
     private val factory: PeerConnectionFactory,
-) : Closeable {
+) : ScreenPeer {
     private val gathering = IceGathering()
     private val opened = CompletableDeferred<Unit>()
     private val created = CompletableDeferred<Unit>()
     private val closed = AtomicBoolean()
     private val handler = Handler(Looper.getMainLooper())
     private val disconnectTimeout = Runnable { if (!closed.get()) disconnected() }
-    val events = Channel<String>(Channel.UNLIMITED)
+    override val events = Channel<String>(Channel.UNLIMITED)
 
-    @Volatile var connected = false
+    @Volatile override var connected = false
         private set
 
-    @Volatile var mediaStats: SkydiveMediaStats? = null
+    @Volatile override var mediaStats: SkydiveMediaStats? = null
         private set
 
-    fun sampleMedia() {
+    override fun sampleMedia() {
         if (connected && !closed.get()) {
             connection.getStats { report -> mediaStats = SkydiveMediaStats.from(report) }
         }
@@ -319,15 +318,15 @@ internal class SkydivePeer(
         source.capturerObserver.onCapturerStarted(true)
     }
 
-    fun listen(enabled: Boolean) {
+    override fun listen(enabled: Boolean) {
         if (!closed.get()) audio.setEnabled(enabled)
     }
 
-    fun frame(frame: VideoFrame) {
+    override fun frame(frame: VideoFrame) {
         if (!closed.get()) source.capturerObserver.onFrameCaptured(frame)
     }
 
-    fun send(text: String): Boolean {
+    override fun send(text: String): Boolean {
         if (closed.get()) return false
         return channel?.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray()), false)) == true
     }

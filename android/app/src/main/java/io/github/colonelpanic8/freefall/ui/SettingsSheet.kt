@@ -132,6 +132,7 @@ internal fun SettingsSheet(
     virtualDisplaySupported: Boolean,
     onDismiss: () -> Unit,
     onEffortChange: (String) -> Unit,
+    onOperatorModelChange: (String) -> Unit,
     onCustomInstructionsChange: (String) -> Unit,
     onPreferredRouteChange: (String) -> Unit,
     onVirtualDisplayChange: (Boolean) -> Unit,
@@ -217,6 +218,25 @@ internal fun SettingsSheet(
                 Text("Settings", style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = onDismiss) { Text("Done") }
             }
+
+            SectionLabel("CHATGPT MODEL", trailing = "from the next session")
+            SegmentedRow(options = FreefallSettings.MODELS, selected = settings.operatorModel, onSelect = onOperatorModelChange)
+            var model by remember(settings.operatorModel) { mutableStateOf(settings.operatorModel) }
+            OutlinedTextField(
+                value = model,
+                onValueChange = { model = it.take(128) },
+                label = { Text("Model ID") },
+                isError = !FreefallSettings.MODEL_ID.matches(model.trim()),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+                onClick = { onOperatorModelChange(model) },
+                enabled = FreefallSettings.MODEL_ID.matches(model.trim()),
+            ) { Text("Use model") }
+            Text(
+                "Uses your ChatGPT account through Codex. Model access depends on your plan. Voice uses Android speech recognition and text-to-speech.",
+            )
 
             // 1. Reasoning effort
             SectionLabel("REASONING EFFORT", trailing = "from the next session")
@@ -429,7 +449,7 @@ internal fun SettingsSheet(
                     }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     SettingSwitchRow(
-                        title = "Show Skydive's taps",
+                        title = "Show the model’s taps",
                         subtitle = "Animated tap ripples and swipe trails",
                         checked = settings.tapFeedback,
                         onCheckedChange = onTapFeedbackChange,
@@ -490,7 +510,7 @@ internal fun SettingsSheet(
                         Column(Modifier.weight(1f)) {
                             Text(account.description, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "ChatGPT subscription · Skydive WebRTC",
+                                "ChatGPT subscription · Codex models",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -525,10 +545,10 @@ private fun CustomInstructionsField(
             onChange(it)
         },
         modifier = Modifier.fillMaxWidth(),
-        label = { Text("Instructions for Skydive") },
+        label = { Text("Instructions for the model") },
         placeholder = { Text("Reply in Spanish. Ask before sending messages.", color = colors.onSurfaceVariant) },
         supportingText = {
-            Text("Sent to Skydive with every session, including voice assistant. Don’t include passwords.")
+            Text("Sent to the selected ChatGPT model with every session, including voice assistant. Don’t include passwords.")
         },
         minLines = 3,
         maxLines = 8,
@@ -677,7 +697,7 @@ private fun VoiceAssistantSettingsPage(
                         Text("Notification access", style = MaterialTheme.typography.titleMedium)
                         Text(
                             if (canReadNotifications) {
-                                "Granted. Opening the virtual notification list shows its contents to Skydive."
+                                "Granted. Opening the virtual notification list shows its contents to ChatGPT."
                             } else {
                                 "Allow Freefall to read, open, and dismiss notifications on the virtual display"
                             },
@@ -727,7 +747,7 @@ private fun VoiceAssistantSettingsPage(
                         title = "Hands-free virtual display",
                         subtitle =
                             "Start with the mic and spoken replies on, even if they’re off in normal sessions. " +
-                                "Skydive sees the Apps grid on the virtual display.",
+                                "ChatGPT sees the Apps grid on the virtual display.",
                         checked = settings.assistantHandsFree,
                         onCheckedChange = onAssistantHandsFreeChange,
                     )
@@ -744,7 +764,7 @@ private fun VoiceAssistantSettingsPage(
                     SettingSwitchRow(
                         title = "Share notification summaries",
                         subtitle =
-                            "With notification access, send up to 10 recent notifications to Skydive at the start of each " +
+                            "With notification access, send up to 10 recent notifications to ChatGPT at the start of each " +
                                 "virtual session, even if you never open the list.",
                         checked = settings.shareNotificationSummary,
                         onCheckedChange = onNotificationSummaryChange,

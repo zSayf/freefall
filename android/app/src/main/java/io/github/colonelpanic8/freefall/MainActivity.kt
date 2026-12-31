@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onLiveMicChange = controller.settings::setLiveMic,
                     onEffortChange = controller.settings::setEffort,
+                    onOperatorModelChange = controller.settings::setOperatorModel,
                     onCustomInstructionsChange = controller.settings::setCustomInstructions,
                     onPreferredRouteChange = { first ->
                         controller.settings.setBackends(if (first == "portal") listOf("portal", "shizuku") else listOf("shizuku", "portal"))

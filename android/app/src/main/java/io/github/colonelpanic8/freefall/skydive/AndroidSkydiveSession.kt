@@ -17,7 +17,6 @@ import android.util.DisplayMetrics
 import android.view.Display
 import android.widget.Toast
 import androidx.core.graphics.createBitmap
-import io.github.colonelpanic8.freefall.assistant.HeadsetRequest
 import io.github.colonelpanic8.freefall.control.CaptureRejected
 import io.github.colonelpanic8.freefall.control.PortalCommand
 import io.github.colonelpanic8.freefall.control.PortalCommandFailure
@@ -50,7 +49,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.webrtc.JavaI420Buffer
-import org.webrtc.PeerConnectionFactory
 import org.webrtc.VideoFrame
 import org.webrtc.YuvHelper
 import java.io.IOException
@@ -83,14 +81,12 @@ internal class ScreenRoute(
 
 internal class AndroidSkydiveSession(
     context: Context,
-    private val factory: ScreenWebRtcFactory,
-    private val signaler: SkydiveSignaling,
+    private val operator: CodexOperator,
     private val budget: StartupBudget,
     private val routes: List<ScreenRoute>,
     private val settings: FreefallSettings,
     private val backgroundSince: StateFlow<Long?> = MutableStateFlow(0L),
     private val forceTts: Boolean = false,
-    private val headset: HeadsetRequest? = null,
     /** Set when a watch started the session. It supplies the microphone and presents every reply. */
     private val watch: WatchMicrophone? = null,
     private val microphone: () -> String? = { "This session has no microphone." },
@@ -101,6 +97,7 @@ internal class AndroidSkydiveSession(
     private val onMicrophoneIssue: (String?) -> Unit = {},
     private val onSpeakingChanged: (Boolean) -> Unit = {},
     private val onReply: (String) -> Unit = {},
+    private val onVoiceText: (String) -> Unit = {},
     private val watchWantsPreview: () -> Boolean = { false },
     private val onPreviewFrame: (VirtualPreviewFrame?) -> Unit = {},
 ) : SkydiveSession {
@@ -120,7 +117,7 @@ internal class AndroidSkydiveSession(
     @Volatile override lateinit var display: SkydiveDisplay
         private set
 
-    @Volatile private lateinit var peer: SkydivePeer
+    @Volatile private lateinit var peer: ScreenPeer
 
     @Volatile private var connecting = true
     private var announceListening = false
@@ -130,7 +127,6 @@ internal class AndroidSkydiveSession(
     private var activeTone = HudTone.LISTENING
     private val screenLevel = MicrophoneLevel()
     private val level = { screenLevel.level }
-    private var listeningFactory: PeerConnectionFactory? = null
     private val audio = checkNotNull(app.getSystemService(AudioManager::class.java))
     private val inputs = Mutex()
     private val tts = FreefallTts(app, ::onTtsSpeakingChanged)
@@ -153,8 +149,18 @@ internal class AndroidSkydiveSession(
     override val microphoneProblem
         get() =
             when {
-                userMuted -> "Microphone muted"
-                else -> silent ?: microphone() ?: "The microphone could not start.".takeIf { screenLevel.failed }
+                userMuted -> {
+                    "Microphone muted"
+                }
+
+                ::peer.isInitialized && peer is CodexScreenPeer && (peer as CodexScreenPeer).microphoneProblem != null -> {
+                    (peer as CodexScreenPeer)
+                        .microphoneProblem
+                }
+
+                else -> {
+                    silent ?: microphone() ?: "The microphone could not start.".takeIf { screenLevel.failed }
+                }
             }
     override val events get() = peer.events
 
@@ -300,14 +306,6 @@ internal class AndroidSkydiveSession(
             checkScreen()
             silent = microphone()
             if (goal.isBlank() || forceTts) silent?.let { throw SkydiveFailure(it) }
-            if (silent == null) {
-                listeningFactory =
-                    if (watch != null) {
-                        factory.createWatchFactory(screenLevel, watch)
-                    } else {
-                        factory.createListeningFactory(screenLevel, headset?.preferredInput(audio))
-                    }
-            }
             negotiate(goal)
         }
 
@@ -332,32 +330,10 @@ internal class AndroidSkydiveSession(
     }
 
     private suspend fun negotiate(goal: String): SkydiveDisplay {
-        val rtcFactory = listeningFactory ?: factory.screenFactory
-        try {
-            StartupNetwork(app).use { network ->
-                retryUnsentOffer {
-                    val ready = budget.run("Waiting for the network", 6_000L) { network.awaitReady() }
-                    checkScreen()
-                    val candidate = SkydivePeer(rtcFactory)
-                    peer = candidate
-                    try {
-                        val signaling =
-                            SkydiveSignaler { offer, text, size, pinch ->
-                                signaler.answerWhenReady(offer, text, size, pinch) {
-                                    checkScreen()
-                                    network.checkCurrent(ready)
-                                }
-                            }
-                        candidate.connect(signaling, goal, display, route.supportsPinch, budget)
-                    } catch (error: OfferNotSent) {
-                        candidate.close()
-                        throw error
-                    }
-                }
-            }
-        } catch (_: IOException) {
-            throw SkydiveFailure("Could not reach Skydive. Check your network or VPN and try again.")
+        StartupNetwork(app).use { network ->
+            budget.run("Waiting for the network", 6_000L) { network.awaitReady() }
         }
+        peer = CodexScreenPeer(app, operator, goal, onVoiceText)
         checkScreen()
         if (!peer.connected) throw SkydiveDisconnected()
         connecting = false
@@ -384,6 +360,13 @@ internal class AndroidSkydiveSession(
     }
 
     private suspend fun awaitMicrophone() {
+        val codex = peer as? CodexScreenPeer
+        if (codex != null) {
+            withContext(Dispatchers.Main.immediate) { syncMicrophone() }
+            codex.awaitMicrophone()
+            budget.mark("Android speech recognition ready")
+            return
+        }
         val before = screenLevel.sampleCount
         withContext(Dispatchers.Main.immediate) { syncMicrophone() }
         while (!userMuted && screenLevel.sampleCount == before) {
@@ -851,11 +834,7 @@ internal class AndroidSkydiveSession(
             }
         }
         withContext(Dispatchers.IO) {
-            try {
-                if (::peer.isInitialized) peer.close()
-            } finally {
-                listeningFactory?.dispose()
-            }
+            if (::peer.isInitialized) peer.close()
         }
     }
 
@@ -917,7 +896,7 @@ private class ScreenVideo(
     fun send(
         bitmap: Bitmap,
         pointer: ScreenPoint?,
-        peer: SkydivePeer,
+        peer: ScreenPeer,
     ): ScreenDetail? {
         canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, image.width, image.height), null)
         pointer?.let {
@@ -927,6 +906,10 @@ private class ScreenVideo(
             paint.color = Color.WHITE
             paint.strokeWidth = 2f
             canvas.drawCircle(it.x.toFloat(), it.y.toFloat(), 7f, paint)
+        }
+        if (peer is CodexScreenPeer) {
+            peer.frame(image, display)
+            return null
         }
         rgba.clear()
         image.copyPixelsToBuffer(rgba)
